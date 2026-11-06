@@ -1626,8 +1626,8 @@ a.gc-kpi:hover {
 .widget-type-docker-containers .docker-container > .grow > .gc-usage-live {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 2px;
+    gap: 10px;
+    margin-top: 4px;
     overflow: visible;
 }
 /* "CPU 0.4%" with a hairline bar under it, then the same for memory */
@@ -1636,14 +1636,14 @@ a.gc-kpi:hover {
     flex-direction: column;
     gap: 3px;
     min-width: 0;
-    font-size: 1.02rem;
+    font-size: 1.22rem;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
     color: var(--color-text-subdue);
 }
 .gc-usage-text { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
 .gc-usage-label {
-    font-size: 0.82rem;
+    font-size: 0.95rem;
     font-weight: 650;
     letter-spacing: 0.07em;
     opacity: 0.7;
@@ -1652,7 +1652,7 @@ a.gc-kpi:hover {
     position: relative;
     width: 100%;
     min-width: 46px;
-    height: 2px;
+    height: 3px;
     overflow: hidden;
     border-radius: 999px;
     background: color-mix(in srgb, var(--color-text-subdue) 16%, transparent);
@@ -1667,7 +1667,7 @@ a.gc-kpi:hover {
 }
 /* CPU keeps a fixed width so the RAM column lines up row to row; RAM gives
    way (…) rather than running under the status dot */
-.gc-usage-cpu { flex: 0 0 5em; }
+.gc-usage-cpu { flex: 0 0 5.2em; }
 .gc-usage-mem { flex: 0 1 auto; overflow: hidden; }
 .gc-usage-mem .gc-usage-value { overflow: hidden; text-overflow: ellipsis; }
 .gc-usage-mem { --gc-usage-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-positive)); }
@@ -1676,3 +1676,65 @@ a.gc-kpi:hover {
 .gc-usage-bad { --gc-usage-color: var(--color-negative); }
 .gc-usage-warn .gc-usage-value { color: var(--color-upcoming, #e8b04b); }
 .gc-usage-bad .gc-usage-value { color: var(--color-negative); }
+
+/* live usage needs a little more room per service */
+.widget-type-docker-containers .widget-content > ul.dynamic-columns:has(.gc-usage-live) {
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+}
+.widget-type-docker-containers .docker-container[data-gc-filtered] { display: none !important; }
+
+/* sort + "Running only" in the services header */
+.gc-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.gc-seg {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--gc-line);
+    border-radius: 999px;
+    background: var(--gc-surface);
+}
+.gc-seg button, .gc-chip {
+    padding: 4px 11px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--color-text-subdue);
+    font: inherit;
+    font-size: 1.15rem;
+    font-weight: 550;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.gc-seg button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    color: var(--color-text-highlight);
+}
+.gc-chip {
+    padding: 5px 12px;
+    border: 1px solid var(--gc-line);
+    background: var(--gc-surface);
+}
+.gc-chip[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--color-positive) 50%, var(--gc-line));
+    background: color-mix(in srgb, var(--color-positive) 16%, var(--gc-surface));
+    color: var(--color-text-highlight);
+}
+.gc-seg button:hover, .gc-chip:hover { color: var(--color-text-highlight); }
+@media (max-width: 600px) {
+    .gc-seg button, .gc-chip { padding: 4px 8px; font-size: 1.1rem; }
+    .gc-chip { padding: 5px 9px; }
+}
+@media (max-width: 600px) {
+    .widget-type-docker-containers .widget-content > ul.dynamic-columns:has(.gc-usage-live) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .gc-usage-meter { font-size: 1.12rem; }
+    .widget-type-docker-containers .docker-container > .grow > .gc-usage-live { gap: 8px; }
+}

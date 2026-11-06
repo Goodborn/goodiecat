@@ -115,6 +115,70 @@ function showUsage() {
     }
 }
 
+// Sort (status: problems first then A-Z / CPU / RAM) and "Running only" for the services list, added to
+// the widget's header and remembered in this browser.
+const VIEW_KEY = "goodiecat-services-view";
+let view = { sort: "name", running: false };
+try { view = { ...view, ...JSON.parse(localStorage.getItem(VIEW_KEY) || "{}") }; } catch {}
+
+function saveView() {
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch {}
+}
+
+function addServiceTools() {
+    for (const widget of document.querySelectorAll(".widget-type-docker-containers")) {
+        const header = widget.querySelector(".widget-header");
+        if (!header || header.querySelector(".gc-tools")) continue;
+        const tools = document.createElement("div");
+        tools.className = "gc-tools";
+        tools.innerHTML =
+            `<div class="gc-seg" role="group" aria-label="Sort services">`
+            + [["name", "Status"], ["cpu", "CPU"], ["mem", "RAM"]].map(([k, l]) =>
+                `<button type="button" data-gc-sort="${k}" aria-pressed="${view.sort === k}">${l}</button>`).join("")
+            + `</div><button type="button" class="gc-chip" data-gc-running aria-pressed="${view.running}">Running only</button>`;
+        tools.addEventListener("click", e => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            if (b.dataset.gcSort) view.sort = b.dataset.gcSort;
+            else view.running = !view.running;
+            saveView();
+            document.querySelectorAll("[data-gc-sort]").forEach(x => x.setAttribute("aria-pressed", x.dataset.gcSort === view.sort));
+            document.querySelectorAll("[data-gc-running]").forEach(x => x.setAttribute("aria-pressed", view.running));
+            applyServiceView();
+        });
+        header.appendChild(tools);
+    }
+}
+
+function applyServiceView() {
+    for (const list of document.querySelectorAll(".widget-type-docker-containers ul.dynamic-columns")) {
+        const rows = [...list.children].filter(li => li.matches(".docker-container"));
+        if (!rows.length) continue;
+        rows.forEach((li, i) => { if (!li.dataset.gcOrder) li.dataset.gcOrder = i; });
+        const info = li => {
+            const el = li.querySelector("[data-gc-usage]");
+            const running = !el || el.dataset.gcState === "running";
+            const s = el && usage && usage.get(el.dataset.gcUsage);
+            return { running, cpu: s ? s.cpu_percent : -1, mem: s ? s.memory_bytes : -1, order: +li.dataset.gcOrder };
+        };
+        for (const li of rows) {
+            const hide = view.running && !info(li).running;
+            if (hide !== li.hasAttribute("data-gc-filtered")) li.toggleAttribute("data-gc-filtered", hide);
+        }
+        const key = view.sort === "cpu" ? "cpu" : view.sort === "mem" ? "mem" : null;
+        const sorted = [...rows].sort((a, b) => {
+            const x = info(a), y = info(b);
+            if (key) {
+                if (x.running !== y.running) return x.running ? -1 : 1;
+                if (y[key] !== x[key]) return y[key] - x[key];
+            }
+            return x.order - y.order;
+        });
+        // only touch the DOM when the order really changes (it's watched)
+        if (sorted.some((li, i) => li !== rows[i])) sorted.forEach(li => list.appendChild(li));
+    }
+}
+
 async function refreshUsage() {
     if (!document.querySelector("[data-gc-usage]") || document.hidden) return;
     try {
@@ -128,10 +192,13 @@ async function refreshUsage() {
         }
         usage = new Map(json.data.map(c => [c.name, c]));
         showUsage();
+        applyServiceView();
     } catch {}
 }
 
 export function setupGoodiecat() {
+    addServiceTools();
+    applyServiceView();
     refreshUsage();
     setInterval(refreshUsage, 10000);
     document.addEventListener("visibilitychange", refreshUsage);
@@ -145,6 +212,8 @@ export function setupGoodiecat() {
         }
         if (removedPorts.size) hideRemovedLinks();
         if (usage) showUsage();
+        addServiceTools();
+        applyServiceView();
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] });
 
     document.addEventListener("click", openRowLink);

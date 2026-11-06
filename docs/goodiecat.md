@@ -157,7 +157,9 @@ goodiecat:
 **Live usage.** Each running service in the Docker containers list shows
 its CPU (share of the whole machine) and memory under its name, refreshed
 every 10 seconds; bars turn amber, then red, when one gets heavy. A
-container's description moves into the popover on its icon.
+container's description moves into the popover on its icon. The list's header
+has Status / CPU / RAM sorting and a "Running only" switch, remembered per
+browser.
 
 **Removed containers disappear.** Goodiecat remembers which ports each
 container publishes (in `.goodiecat-state.json` next to your config). Once a
