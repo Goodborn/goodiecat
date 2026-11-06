@@ -75,7 +75,66 @@ async function refreshRemovedPorts() {
     hideRemovedLinks();
 }
 
+// Live CPU and memory under each service's name. The list itself redraws
+// every few seconds, so the last numbers are kept and put straight back.
+let usage = null;
+
+// most containers use a sliver of the machine; a square-root scale keeps
+// small numbers visible (1% fills a tenth, 25% half) while big ones still stand out
+const barWidth = pct => Math.min(100, Math.sqrt(Math.max(0, pct) / 100) * 100).toFixed(1);
+
+function formatMemory(bytes) {
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(bytes >= 10 * 1024 ** 3 ? 0 : 1) + " GB";
+    return Math.max(1, Math.round(bytes / 1024 ** 2)) + " MB";
+}
+
+function formatCPU(pct) {
+    if (pct < 0.01) return "0%";
+    return (pct < 1 ? pct.toFixed(2) : pct < 10 ? pct.toFixed(1) : pct.toFixed(0)) + "%";
+}
+
+function meter(kind, label, pct, text, warn, bad) {
+    const level = pct >= bad ? " gc-usage-bad" : pct >= warn ? " gc-usage-warn" : "";
+    return `<span class="gc-usage-meter gc-usage-${kind}${level}" title="${label}">`
+        + `<span class="gc-usage-text"><span class="gc-usage-label">${label}</span><span class="gc-usage-value">${text}</span></span>`
+        + `<span class="gc-usage-bar"><span style="width:${barWidth(pct)}%"></span></span></span>`;
+}
+
+function showUsage() {
+    if (!usage) return;
+    for (const el of document.querySelectorAll("[data-gc-usage]")) {
+        const s = usage.get(el.dataset.gcUsage);
+        if (!s || s.state !== "running" || el.dataset.gcState !== "running") continue;
+        const cpu = s.cpu_percent;
+        const html = meter("cpu", "CPU", cpu, formatCPU(cpu), 50, 80)
+            + meter("mem", "RAM", s.memory_percent, formatMemory(s.memory_bytes), 25, 50);
+        if (el.innerHTML !== html) {
+            el.innerHTML = html;
+            el.classList.add("gc-usage-live");
+        }
+    }
+}
+
+async function refreshUsage() {
+    if (!document.querySelector("[data-gc-usage]") || document.hidden) return;
+    try {
+        const res = await fetch(`${pageData.baseURL}/api/goodiecat/containers/stats`, { credentials: "same-origin" });
+        const json = await res.json();
+        if (!json.ok) return;
+        // until Docker has answered once, every number is zero: keep waiting
+        if (!json.data.some(c => c.memory_bytes > 0)) {
+            setTimeout(refreshUsage, 2500);
+            return;
+        }
+        usage = new Map(json.data.map(c => [c.name, c]));
+        showUsage();
+    } catch {}
+}
+
 export function setupGoodiecat() {
+    refreshUsage();
+    setInterval(refreshUsage, 10000);
+    document.addEventListener("visibilitychange", refreshUsage);
     followPageHost(document.body);
     refreshRemovedPorts();
     setInterval(refreshRemovedPorts, 30000);
@@ -85,6 +144,7 @@ export function setupGoodiecat() {
             else change.addedNodes.forEach(node => node.nodeType === 1 && followPageHost(node));
         }
         if (removedPorts.size) hideRemovedLinks();
+        if (usage) showUsage();
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] });
 
     document.addEventListener("click", openRowLink);

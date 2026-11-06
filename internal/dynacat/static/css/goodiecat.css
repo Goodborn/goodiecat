@@ -1566,9 +1566,15 @@ a.gc-kpi:hover {
         padding: 7px 8px;
     }
 
-    .widget-type-docker-containers .docker-container > .grow > div:not(.size-title-dynamic) {
+    /* no room for descriptions on phones; the live usage stays, without labels */
+    .widget-type-docker-containers .docker-container > .grow > div:not(.size-title-dynamic):not(.gc-usage-live):not([data-gc-state]:not([data-gc-state="running"])) {
         display: none;
     }
+
+    .widget-type-docker-containers .docker-container > .grow > .gc-usage-live { gap: 10px; }
+    .gc-usage-live .gc-usage-label { display: none; }
+    .gc-usage-live .gc-usage-cpu { flex-basis: 3.4em; }
+    .gc-usage-bar { min-width: 30px; }
 
     .widget-type-docker-containers .docker-container-icon {
         width: 2.2rem;
@@ -1615,3 +1621,58 @@ a.gc-kpi:hover {
 @media (max-width: 600px) {
     .gc-stat-row:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- live usage under each service (static/js/goodiecat.js) ---------- */
+.widget-type-docker-containers .docker-container > .grow > .gc-usage-live {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+    overflow: visible;
+}
+/* "CPU 0.4%" with a hairline bar under it, then the same for memory */
+.gc-usage-meter {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    font-size: 1.02rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-subdue);
+}
+.gc-usage-text { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.gc-usage-label {
+    font-size: 0.82rem;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+    opacity: 0.7;
+}
+.gc-usage-bar {
+    position: relative;
+    width: 100%;
+    min-width: 46px;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-text-subdue) 16%, transparent);
+}
+.gc-usage-bar > span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    min-width: 2px;
+    border-radius: inherit;
+    background: var(--gc-usage-color, var(--color-primary));
+    transition: width 0.6s ease;
+}
+/* CPU keeps a fixed width so the RAM column lines up row to row; RAM gives
+   way (…) rather than running under the status dot */
+.gc-usage-cpu { flex: 0 0 5em; }
+.gc-usage-mem { flex: 0 1 auto; overflow: hidden; }
+.gc-usage-mem .gc-usage-value { overflow: hidden; text-overflow: ellipsis; }
+.gc-usage-mem { --gc-usage-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-positive)); }
+.gc-usage-value { color: var(--color-text-base); }
+.gc-usage-warn { --gc-usage-color: var(--color-upcoming, #e8b04b); }
+.gc-usage-bad { --gc-usage-color: var(--color-negative); }
+.gc-usage-warn .gc-usage-value { color: var(--color-upcoming, #e8b04b); }
+.gc-usage-bad .gc-usage-value { color: var(--color-negative); }

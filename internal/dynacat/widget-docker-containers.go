@@ -203,16 +203,18 @@ func (l *dockerContainerLabels) getOrDefault(label, def string) string {
 }
 
 type dockerContainer struct {
-	Name        string
-	URL         string
-	SameTab     bool
-	Image       string
-	State       string
-	StateText   string
-	StateIcon   string
-	Description string
-	Icon        customIconField
-	Children    dockerContainerList
+	Name string
+	// the container's real name, which the live usage on the page is matched by
+	ContainerName string
+	URL           string
+	SameTab       bool
+	Image         string
+	State         string
+	StateText     string
+	StateIcon     string
+	Description   string
+	Icon          customIconField
+	Children      dockerContainerList
 }
 
 type dockerContainerList []dockerContainer
@@ -264,14 +266,15 @@ func fetchDockerContainers(
 		container := &containers[i]
 
 		dc := dockerContainer{
-			Name:        deriveDockerContainerName(container, formatNames),
-			URL:         container.Labels.getOrDefault(dockerContainerLabelURL, guessDockerContainerURL(container, serverAddress)),
-			Description: container.Labels.getOrDefault(dockerContainerLabelDescription, ""),
-			SameTab:     stringToBool(container.Labels.getOrDefault(dockerContainerLabelSameTab, "false")),
-			Image:       container.Image,
-			State:       strings.ToLower(container.State),
-			StateText:   strings.ToLower(container.Status),
-			Icon:        newCustomIconField(container.Labels.getOrDefault(dockerContainerLabelIcon, "si:docker")),
+			Name:          deriveDockerContainerName(container, formatNames),
+			ContainerName: strings.TrimLeft(firstOr(container.Names, ""), "/"),
+			URL:           container.Labels.getOrDefault(dockerContainerLabelURL, guessDockerContainerURL(container, serverAddress)),
+			Description:   container.Labels.getOrDefault(dockerContainerLabelDescription, ""),
+			SameTab:       stringToBool(container.Labels.getOrDefault(dockerContainerLabelSameTab, "false")),
+			Image:         container.Image,
+			State:         strings.ToLower(container.State),
+			StateText:     strings.ToLower(container.Status),
+			Icon:          newCustomIconField(container.Labels.getOrDefault(dockerContainerLabelIcon, "si:docker")),
 		}
 
 		if idValue := container.Labels.getOrDefault(dockerContainerLabelID, ""); idValue != "" {
@@ -491,4 +494,11 @@ func fetchDockerContainersFromSource(
 	}
 
 	return containers, nil
+}
+
+func firstOr(list []string, fallback string) string {
+	if len(list) == 0 {
+		return fallback
+	}
+	return list[0]
 }

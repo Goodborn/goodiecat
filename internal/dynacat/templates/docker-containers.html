@@ -11,6 +11,9 @@
             <div data-popover-html>
                 <div class="color-highlight text-truncate block">{{ .Image }}</div>
                 <div>{{ .StateText }}</div>
+                {{- if .Description }}
+                <div class="margin-top-5">{{ .Description }}</div>
+                {{- end }}
                 {{- if .Children }}
                 <ul class="list list-gap-4 margin-top-10">
                     {{- range .Children }}
@@ -30,9 +33,11 @@
             {{- else }}
             <div class="color-highlight text-truncate size-title-dynamic">{{ .Name }}</div>
             {{- end }}
-            {{- if .Description }}
-            <div class="text-truncate">{{ .Description }}</div>
-            {{- end }}
+            {{- /* live CPU and memory (static/js/goodiecat.js); the description
+                 or state shows until the first numbers arrive */}}
+            <div class="gc-usage text-truncate" data-gc-usage="{{ .ContainerName }}" data-gc-state="{{ .State }}">
+                {{- if ne .State "running" }}{{ .StateText }}{{ else }}{{ .Description }}{{ end -}}
+            </div>
         </div>
 
         <div class="margin-left-auto shrink-0" data-popover-type="text" data-popover-position="above" data-popover-text="{{ .State }}" aria-label="{{ .State }}">
