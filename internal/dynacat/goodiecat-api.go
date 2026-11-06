@@ -69,6 +69,7 @@ func (a *application) registerGoodiecatRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/goodiecat/host", a.handleGoodiecatHost)
 	mux.HandleFunc("GET /api/goodiecat/containers", a.handleGoodiecatContainers)
 	mux.HandleFunc("GET /api/goodiecat/containers/stats", a.handleGoodiecatContainerStats)
+	mux.HandleFunc("GET /api/goodiecat/removed-ports", a.handleGoodiecatRemovedPorts)
 	mux.HandleFunc("POST /api/goodiecat/containers/{action}", a.handleGoodiecatControl)
 }
 

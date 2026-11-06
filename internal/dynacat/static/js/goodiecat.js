@@ -31,13 +31,60 @@ function openRowLink(event) {
     if (link) link.click();
 }
 
+// Links to containers that have been removed (not just stopped) disappear:
+// a bookmark, a monitor tile, any link to this server on a port that only a
+// deleted container used. The server works out which ports those are.
+let removedPorts = new Set();
+
+function isOwnHost(host) {
+    host = host.toLowerCase();
+    return host === location.hostname.toLowerCase() || host === "localhost" || host === "127.0.0.1"
+        || (pageData.serverAddresses || []).some(a => a.toLowerCase() === host);
+}
+
+function hideRemovedLinks() {
+    for (const link of document.querySelectorAll(".widget a[href]")) {
+        if (link.closest(".widget-type-docker-containers, .widget-type-search")) continue;
+        let url;
+        try { url = new URL(link.href); } catch { continue; }
+        const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+        const item = link.closest("li") || link;
+        const gone = removedPorts.has(port) && isOwnHost(url.hostname);
+        if (gone !== item.hasAttribute("data-gc-removed")) item.toggleAttribute("data-gc-removed", gone);
+    }
+    // a group or widget left with nothing in it goes too
+    for (const list of document.querySelectorAll(".widget ul.list")) {
+        const items = list.querySelectorAll(":scope > li");
+        const empty = items.length > 0 && [...items].every(li => li.hasAttribute("data-gc-removed"));
+        const group = list.closest(".bookmarks-group") || list;
+        group.toggleAttribute("data-gc-removed", empty);
+    }
+    for (const widget of document.querySelectorAll(".widget-type-bookmarks, .widget-type-monitor")) {
+        const lists = widget.querySelectorAll("ul.list");
+        const empty = lists.length > 0 && [...lists].every(l => (l.closest(".bookmarks-group") || l).hasAttribute("data-gc-removed"));
+        widget.toggleAttribute("data-gc-removed", empty);
+    }
+}
+
+async function refreshRemovedPorts() {
+    try {
+        const res = await fetch(`${pageData.baseURL}/api/goodiecat/removed-ports`, { credentials: "same-origin" });
+        const json = await res.json();
+        if (json.ok) removedPorts = new Set(json.ports);
+    } catch {}
+    hideRemovedLinks();
+}
+
 export function setupGoodiecat() {
     followPageHost(document.body);
+    refreshRemovedPorts();
+    setInterval(refreshRemovedPorts, 30000);
     new MutationObserver(changes => {
         for (const change of changes) {
             if (change.type === "attributes") followPageHost(change.target);
             else change.addedNodes.forEach(node => node.nodeType === 1 && followPageHost(node));
         }
+        if (removedPorts.size) hideRemovedLinks();
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] });
 
     document.addEventListener("click", openRowLink);

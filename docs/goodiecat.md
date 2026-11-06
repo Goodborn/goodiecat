@@ -154,12 +154,20 @@ goodiecat:
   server-addresses: [192.168.1.10]
 ```
 
+**Removed containers disappear.** Goodiecat remembers which ports each
+container publishes (in `.goodiecat-state.json` next to your config). Once a
+container is deleted, links to this server on its ports (bookmarks, monitor
+tiles) are hidden on every page; a group or widget left empty goes too.
+Stopped containers stay. Ports no container ever used, like a service running
+outside Docker, are never hidden.
+
 ### API
 
 | Endpoint | Returns / does |
 | --- | --- |
 | `GET /api/goodiecat/host` | CPU, memory, drives, temperature, uptime |
 | `GET /api/goodiecat/containers` | Each container's name, state and health |
+| `GET /api/goodiecat/removed-ports` | Ports of containers that were deleted |
 | `GET /api/goodiecat/containers/stats` | CPU (share of the whole machine) and memory per container, refreshed in the background |
 | `POST /api/goodiecat/containers/{start,stop,restart}` | Controls a container. Body `{"name": "…"}`; needs the `X-Goodiecat-Token` header |
 

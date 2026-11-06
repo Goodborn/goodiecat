@@ -59,24 +59,67 @@ final class Server {
         return list;
     }
 
-    // the first address that answers, or null; call off the main thread
-    String reachableBase() {
-        for (String base : bases()) {
-            if (reachable(base, base.equals(home) ? 1500 : 5000)) return base;
+    // What a check of one address found: the address to use from now on (it can
+    // differ from the one typed, e.g. when http:// redirects to https://), or
+    // null when nothing answered; certProblem when it answered over https with
+    // a certificate the phone doesn't trust.
+    static final class Probe {
+        final String base;
+        final boolean certProblem;
+
+        Probe(String base, boolean certProblem) {
+            this.base = base;
+            this.certProblem = certProblem;
         }
-        return null;
+    }
+
+    // the first address that answers, or null; call off the main thread
+    Probe reachableBase() {
+        boolean cert = false;
+        for (String b : bases()) {
+            Probe p = probe(b, b.equals(home) ? 1500 : 5000);
+            if (p.base != null) return p;
+            cert |= p.certProblem;
+        }
+        return new Probe(null, cert);
     }
 
     static boolean reachable(String base, int timeoutMs) {
+        return probe(base, timeoutMs).base != null;
+    }
+
+    // Asks /api/healthz. Redirects are followed by hand so that a server which
+    // moves the whole site (http -> https, or a new path behind a reverse
+    // proxy) is followed to its real address. Any other answer below 500, a
+    // proxy's login page included, still counts as reachable.
+    static Probe probe(String base, int timeoutMs) {
+        String current = base;
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/healthz").openConnection();
-            c.setConnectTimeout(timeoutMs);
-            c.setReadTimeout(5000);
-            int code = c.getResponseCode();
-            c.disconnect();
-            return code < 500;
+            for (int hop = 0; hop < 5; hop++) {
+                URL url = new URL(current + "/api/healthz");
+                HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(timeoutMs);
+                c.setReadTimeout(5000);
+                int code = c.getResponseCode();
+                String location = c.getHeaderField("Location");
+                c.disconnect();
+                if (code >= 300 && code < 400 && location != null) {
+                    String next = new URL(url, location).toString();
+                    int q = next.indexOf('?');
+                    if (q >= 0) next = next.substring(0, q);
+                    if (next.endsWith("/api/healthz")) {
+                        current = normalize(next.substring(0, next.length() - "/api/healthz".length()));
+                        continue;
+                    }
+                }
+                return new Probe(code < 500 ? current : null, false);
+            }
+            return new Probe(null, false);
+        } catch (javax.net.ssl.SSLException e) {
+            return new Probe(null, true);
         } catch (Exception e) {
-            return false;
+            return new Probe(null, false);
         }
     }
 

@@ -1,6 +1,21 @@
 package app.goodiecat;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.net.http.SslError;
+import android.os.Environment;
+import android.text.InputType;
+import android.view.View;
+import android.view.WindowInsetsController;
+import android.webkit.HttpAuthHandler;
+import android.webkit.SslErrorHandler;
+import android.webkit.URLUtil;
+import android.webkit.WebViewDatabase;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import java.util.Locale;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -57,6 +72,14 @@ public class MainActivity extends Activity {
     // a service page asked for a file (e.g. adding a .torrent in qBittorrent)
     ValueCallback<Uri[]> filePicked;
     static final int PICK_FILE = 2;
+    FrameLayout root;
+    // a video shown full screen, and how to tell the page it's closed
+    View fullscreen;
+    WebChromeClient.CustomViewCallback fullscreenDone;
+    // after (re)connecting, the dashboard becomes the start of the history so
+    // Back never returns to the setup or error page
+    boolean clearHistoryNext;
+    boolean resumed;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -90,33 +113,70 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            // a service's video player going full screen (Jellyfin, Plex, ...)
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreen != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                fullscreen = view;
+                fullscreenDone = callback;
+                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                if (Build.VERSION.SDK_INT >= 30) {
+                    getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+                    getWindow().getInsetsController().setSystemBarsBehavior(
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            }
+
+            @Override
+            public void onHideCustomView() {
+                exitFullscreen();
+            }
         });
         web.addJavascriptInterface(new Bridge(), "GoodiecatApp");
         dashboardJs = readAsset("dashboard.js");
+        // files a service offers (an exported .torrent, a document, a backup)
+        web.setDownloadListener(this::download);
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri url = req.getUrl();
-                if (isDashboard(url.toString())) return false;
-                if (server.ownsHost(url.getHost())) {
-                    Uri reachable = viaWorkingAddress(url);
-                    if (serviceInApp) {
-                        if (reachable.equals(url)) return false;
-                        view.loadUrl(reachable.toString());
-                    } else {
-                        openInBrowser(reachable);
-                    }
+                String scheme = url.getScheme() == null ? "" : url.getScheme().toLowerCase();
+                // magnet:, mailto:, tel:, intent: ... go to whichever app handles them
+                if (!scheme.equals("http") && !scheme.equals("https")) {
+                    openInBrowser(url);
                     return true;
                 }
-                // everything else (GitHub, IMDb, ...) opens in the browser
-                openInBrowser(url);
+                if (isDashboard(url.toString())) return false;
+                boolean ours = server.ownsHost(url.getHost());
+                // A redirect belongs to a page the app already chose to show here
+                // (a reverse proxy's login, a service sending you to its start
+                // page), and a service opened in the app keeps its own pages here
+                if (req.isRedirect() || (serviceInApp && (ours || sameHost(url, view.getUrl())))) {
+                    Uri reachable = viaWorkingAddress(url);
+                    if (reachable.equals(url)) return false;
+                    view.loadUrl(reachable.toString());
+                    return true;
+                }
+                // a service link tapped outside the panel, and everything else
+                // (GitHub, IMDb, ...) opens in the browser
+                openInBrowser(ours ? viaWorkingAddress(url) : url);
                 return true;
             }
 
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                trustedPage = isDashboard(url) || url.startsWith(SETUP_PAGE);
-                if (isDashboard(url)) serviceInApp = false;
+                if (clearHistoryNext && isDashboard(url)) {
+                    clearHistoryNext = false;
+                    view.clearHistory();
+                }
+                boolean setup = url.startsWith(SETUP_PAGE);
+                trustedPage = isDashboard(url) || setup;
+                // any other page shown in the app is a service's (or its login)
+                serviceInApp = !trustedPage;
                 // pull-to-refresh fights the inner scrolling of the services' own
                 // pages, so keep it to the dashboard, setup and error pages
                 swipe.setEnabled(failed || trustedPage);
@@ -126,12 +186,28 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 swipe.setRefreshing(false);
                 if (isDashboard(url)) view.evaluateJavascript(dashboardJs, null);
+                matchPageColors();
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                 if (!req.isForMainFrame()) return;
-                showError();
+                showError(false);
+            }
+
+            // https with a certificate the phone doesn't trust (self-signed, or
+            // the user's own CA not installed on the phone): never load it anyway
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                handler.cancel();
+                Toast.makeText(MainActivity.this, "Blocked " + Uri.parse(error.getUrl()).getHost()
+                        + ": its certificate isn't trusted by this phone", Toast.LENGTH_LONG).show();
+            }
+
+            // services (or a proxy in front of them) that ask for a username and password
+            @Override
+            public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
+                askLogin(handler, host, realm);
             }
         });
 
@@ -155,7 +231,9 @@ public class MainActivity extends Activity {
                 return WindowInsets.CONSUMED;
             });
         }
-        setContentView(swipe);
+        root = new FrameLayout(this);
+        root.addView(swipe);
+        setContentView(root);
         // Android 16 stops calling onBackPressed for apps targeting it
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -183,7 +261,111 @@ public class MainActivity extends Activity {
     }
 
     boolean isDashboard(String url) {
-        return url != null && !base.isEmpty() && (url.equals(base) || url.startsWith(base + "/"));
+        if (url == null || base.isEmpty()) return false;
+        // scheme and host aren't case-sensitive
+        String u = url.toLowerCase(Locale.ROOT);
+        String b = base.toLowerCase(Locale.ROOT);
+        return u.equals(b) || u.startsWith(b + "/");
+    }
+
+    static boolean sameHost(Uri a, String b) {
+        if (b == null || a.getHost() == null) return false;
+        return a.getHost().equalsIgnoreCase(Uri.parse(b).getHost());
+    }
+
+    void exitFullscreen() {
+        if (fullscreen == null) return;
+        root.removeView(fullscreen);
+        fullscreen = null;
+        if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
+        fullscreenDone = null;
+        if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+    }
+
+    // The bars' area takes the page's own background, and their icons turn dark
+    // on light pages, so light themes and services don't get a black frame
+    void matchPageColors() {
+        web.evaluateJavascript("(function(){var d=document.body&&getComputedStyle(document.body).backgroundColor;"
+                + "if(!d||d==='rgba(0, 0, 0, 0)'||d==='transparent')d=getComputedStyle(document.documentElement).backgroundColor;"
+                + "return d||''})()", value -> {
+            int color = parseCssColor(value);
+            if (color == 0) color = web.getUrl() != null && web.getUrl().startsWith("http") && !isDashboard(web.getUrl())
+                    ? 0xFFFFFFFF : BACKGROUND; // a page with no background is white
+            swipe.setBackgroundColor(color);
+            root.setBackgroundColor(color);
+            if (Build.VERSION.SDK_INT >= 30) {
+                double lum = 0.299 * ((color >> 16) & 0xFF) + 0.587 * ((color >> 8) & 0xFF) + 0.114 * (color & 0xFF);
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                getWindow().getInsetsController().setSystemBarsAppearance(lum > 150 ? light : 0, light);
+            }
+        });
+    }
+
+    // "\"rgb(15, 16, 20)\"" -> 0xFF0F1014; 0 when transparent or unreadable
+    static int parseCssColor(String js) {
+        if (js == null) return 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)").matcher(js);
+        if (!m.find()) return 0;
+        if (m.group(4) != null && Double.parseDouble(m.group(4)) < 0.5) return 0;
+        return 0xFF000000 | Integer.parseInt(m.group(1)) << 16 | Integer.parseInt(m.group(2)) << 8 | Integer.parseInt(m.group(3));
+    }
+
+    // hand a file a service offers to Android's download manager, with the
+    // page's login cookies so protected downloads work too
+    void download(String url, String userAgent, String disposition, String mime, long length) {
+        try {
+            Uri uri = Uri.parse(url);
+            String name = URLUtil.guessFileName(url, disposition, mime);
+            DownloadManager.Request req = new DownloadManager.Request(uri)
+                    .setMimeType(mime)
+                    .addRequestHeader("User-Agent", userAgent)
+                    .setTitle(name)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null) req.addRequestHeader("Cookie", cookies);
+            getSystemService(DownloadManager.class).enqueue(req);
+            Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            // blob: and data: links, or no download manager: let the browser try
+            openInBrowser(Uri.parse(url));
+        }
+    }
+
+    // a username / password box for http logins; remembered per site
+    void askLogin(HttpAuthHandler handler, String host, String realm) {
+        WebViewDatabase db = WebViewDatabase.getInstance(this);
+        String[] saved = db.getHttpAuthUsernamePassword(host, realm);
+        if (handler.useHttpAuthUsernamePassword() && saved != null && saved.length == 2 && saved[0] != null) {
+            handler.proceed(saved[0], saved[1]);
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        EditText user = new EditText(this);
+        user.setHint("Username");
+        user.setSingleLine();
+        EditText pass = new EditText(this);
+        pass.setHint("Password");
+        pass.setSingleLine();
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(user);
+        box.addView(pass);
+        new AlertDialog.Builder(this)
+                .setTitle("Sign in to " + host)
+                .setMessage(realm == null || realm.isEmpty() ? null : realm)
+                .setView(box)
+                .setPositiveButton("Sign in", (d, w) -> {
+                    db.setHttpAuthUsernamePassword(host, realm, user.getText().toString(), pass.getText().toString());
+                    handler.proceed(user.getText().toString(), pass.getText().toString());
+                })
+                .setNegativeButton("Cancel", (d, w) -> handler.cancel())
+                .setOnCancelListener(d -> handler.cancel())
+                .show();
     }
 
     // called from assets/dashboard.js and assets/setup.html, which draw their
@@ -271,15 +453,27 @@ public class MainActivity extends Activity {
             String r = Server.normalize(remote);
             String t = keepToken ? server.token : token;
             new Thread(() -> {
-                boolean homeOk = !h.isEmpty() && Server.reachable(h, 3000);
-                boolean remoteOk = !r.isEmpty() && Server.reachable(r, 6000);
+                Server.Probe homeP = h.isEmpty() ? new Server.Probe(null, false) : Server.probe(h, 3000);
+                Server.Probe remoteP = r.isEmpty() ? new Server.Probe(null, false) : Server.probe(r, 6000);
                 runOnUiThread(() -> {
                     if (h.isEmpty()) {
                         setupResult(false, "Enter your Goodiecat address");
-                    } else if (!homeOk && !remoteOk) {
-                        setupResult(false, "Couldn't reach Goodiecat at that address");
+                    } else if (homeP.base == null && remoteP.base == null) {
+                        setupResult(false, homeP.certProblem || remoteP.certProblem
+                                ? "Goodiecat answered, but its https certificate isn't trusted by this phone. "
+                                  + "Install your certificate authority on the phone, or use http:// at home."
+                                : "Couldn't reach Goodiecat at that address. Check the address and port, "
+                                  + "and that the phone is on the same network (or VPN).");
                     } else {
-                        Server.save(MainActivity.this, h, r, t);
+                        // keep the address it really answers on (http -> https etc.)
+                        String home2 = homeP.base != null ? homeP.base : h;
+                        String remote2 = remoteP.base != null ? remoteP.base : r;
+                        // alerts remember which containers were up; that's per server
+                        if (!home2.equalsIgnoreCase(server.home)) {
+                            getSharedPreferences(StatusJob.PREFS, MODE_PRIVATE).edit()
+                                    .remove("up").remove("down").apply();
+                        }
+                        Server.save(MainActivity.this, home2, remote2, t);
                         server = Server.load(MainActivity.this);
                         applyAlertSettings();
                         connect();
@@ -406,24 +600,48 @@ public class MainActivity extends Activity {
     void connect() {
         swipe.setRefreshing(true);
         new Thread(() -> {
-            String found = server.reachableBase();
+            Server.Probe found = server.reachableBase();
             runOnUiThread(() -> {
-                if (found == null) {
-                    showError();
+                if (found.base == null) {
+                    showError(found.certProblem);
                     return;
                 }
                 failed = false;
-                base = found;
-                web.clearHistory();
+                base = found.base;
+                clearHistoryNext = true;
                 web.loadUrl(base + "/");
             });
         }).start();
     }
 
-    void showError() {
+    // Coming back to the app after leaving home (or arriving home): if the
+    // address in use stopped answering, switch to the one that does
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!resumed) {
+            resumed = true;
+            return;
+        }
+        if (!server.isConfigured() || server.bases().size() < 2) return;
+        String url = web.getUrl();
+        if (!failed && (url == null || !isDashboard(url))) return;
+        String current = base;
+        new Thread(() -> {
+            if (!failed && !current.isEmpty() && Server.reachable(current, 1500)) return;
+            Server.Probe found = server.reachableBase();
+            if (found.base == null || (found.base.equals(current) && !failed)) return;
+            runOnUiThread(this::connect);
+        }).start();
+    }
+
+    void showError(boolean certProblem) {
         failed = true;
         swipe.setRefreshing(false);
-        String remoteHint = server.remote.isEmpty()
+        String remoteHint = certProblem
+                ? "It answered, but its https certificate isn't trusted by this phone. Install your certificate "
+                  + "authority on the phone (Settings, Security, Encryption &amp; credentials), or use http:// at home."
+                : server.remote.isEmpty()
                 ? "Away from home? Add a remote address (for example over Tailscale) in the server settings."
                 : "Away from home? Make sure your VPN or Tailscale is on.";
         web.loadDataWithBaseURL(SETUP_PAGE, "<body style='background:#0f1014;color:#d6d9e0;font:17px sans-serif;padding:28px;line-height:1.5'>"
@@ -478,7 +696,9 @@ public class MainActivity extends Activity {
 
     // Back closes an open panel, then steps back through pages, then exits
     void handleBack() {
-        if (sheetOpen) {
+        if (fullscreen != null) {
+            exitFullscreen();
+        } else if (sheetOpen) {
             sheetOpen = false;
             web.evaluateJavascript("window.gcCloseSheet && gcCloseSheet()", null);
         } else if (backToDashboard()) {
