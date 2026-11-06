@@ -93,11 +93,15 @@ function formatCPU(pct) {
     return (pct < 1 ? pct.toFixed(2) : pct < 10 ? pct.toFixed(1) : pct.toFixed(0)) + "%";
 }
 
+const ICON_CPU = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.5v2M9.5 1.5v2M6.5 12.5v2M9.5 12.5v2M1.5 6.5h2M1.5 9.5h2M12.5 6.5h2M12.5 9.5h2"/></svg>';
+const ICON_MEM = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="4.5" width="13" height="6" rx="1"/><path d="M4.5 10.5v2M8 10.5v2M11.5 10.5v2M4.5 7v1M8 7v1M11.5 7v1"/></svg>';
+
+// one quiet line: chip icon + CPU, memory icon + RAM; a value turns amber,
+// then red, when that container gets heavy
 function meter(kind, label, pct, text, warn, bad) {
     const level = pct >= bad ? " gc-usage-bad" : pct >= warn ? " gc-usage-warn" : "";
     return `<span class="gc-usage-meter gc-usage-${kind}${level}" title="${label}">`
-        + `<span class="gc-usage-text"><span class="gc-usage-label">${label}</span><span class="gc-usage-value">${text}</span></span>`
-        + `<span class="gc-usage-bar"><span style="width:${barWidth(pct)}%"></span></span></span>`;
+        + (kind === "cpu" ? ICON_CPU : ICON_MEM) + `<span class="gc-usage-value">${text}</span></span>`;
 }
 
 function showUsage() {
@@ -108,7 +112,11 @@ function showUsage() {
         const cpu = s.cpu_percent;
         const html = meter("cpu", "CPU", cpu, formatCPU(cpu), 50, 80)
             + meter("mem", "RAM", s.memory_percent, formatMemory(s.memory_bytes), 25, 50);
-        if (el.innerHTML !== html) {
+        // compare with what was last written, not innerHTML: the browser
+        // re-serialises the SVG icons, which would rewrite (and re-trigger
+        // the page's change watcher) forever
+        if (el.dataset.gcShown !== html) {
+            el.dataset.gcShown = html;
             el.innerHTML = html;
             el.classList.add("gc-usage-live");
         }
