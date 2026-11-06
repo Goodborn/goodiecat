@@ -39,6 +39,10 @@ type goodiecatConfig struct {
 		RestartOnly []string `yaml:"restart-only"`
 	} `yaml:"docker"`
 	Host sysinfo.SystemInfoRequest `yaml:"host"`
+	// Addresses of the machine the services run on (e.g. its LAN IP). Links
+	// to them follow the address the dashboard was opened on, so the same
+	// config works at home, over a VPN like Tailscale and on the machine itself.
+	ServerAddresses []string `yaml:"server-addresses"`
 }
 
 const goodiecatTokenHeader = "X-Goodiecat-Token"

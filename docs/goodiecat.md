@@ -149,6 +149,9 @@ goodiecat:
     hide-mountpoints-by-default: true
     mountpoints:
       "/host": { name: System, hide: false }
+  # links to these addresses follow whatever address you opened the
+  # dashboard on, so one config works at home and over Tailscale or a VPN
+  server-addresses: [192.168.1.10]
 ```
 
 ### API

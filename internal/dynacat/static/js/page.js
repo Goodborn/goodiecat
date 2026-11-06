@@ -2,6 +2,7 @@ import { setupPopovers } from './popover.js';
 import { setupMasonries } from './masonry.js';
 import { throttledDebounce, isElementVisible, openURLInNewTab } from './utils.js';
 import { elem, find, findAll } from './templating.js';
+import { setupGoodiecat } from './goodiecat.js';
 
 async function fetchPageContent(pageData) {
     // TODO: handle non 200 status codes/time outs
@@ -2334,6 +2335,7 @@ function fetchLazyWidgets() {
 }
 
 setupPage().then(() => {
+    setupGoodiecat();
     startPolling();
     setupWidgetPolling();
     fetchLazyWidgets();

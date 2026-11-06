@@ -24,3 +24,7 @@
     width: 2rem;
     height: 2rem;
 }
+
+.docker-container:has(a[href]) {
+    cursor: pointer;
+}
