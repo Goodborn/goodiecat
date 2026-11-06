@@ -10,7 +10,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -50,6 +54,9 @@ public class MainActivity extends Activity {
     // a service page was opened with "Open" (in the app), so its own links
     // stay in the app too until we're back on the dashboard
     boolean serviceInApp;
+    // a service page asked for a file (e.g. adding a .torrent in qBittorrent)
+    ValueCallback<Uri[]> filePicked;
+    static final int PICK_FILE = 2;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -58,6 +65,32 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        // show services' own pages the way the phone's browser does: pages
+        // without a mobile layout fit the screen instead of overflowing, pinch
+        // zoom works, and the system font size doesn't blow up dense UIs
+        web.getSettings().setUseWideViewPort(true);
+        web.getSettings().setLoadWithOverviewMode(true);
+        web.getSettings().setBuiltInZoomControls(true);
+        web.getSettings().setDisplayZoomControls(false);
+        web.getSettings().setTextZoom(100);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        // file uploads and the alert / confirm boxes services use
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePicked != null) filePicked.onReceiveValue(null);
+                filePicked = callback;
+                try {
+                    startActivityForResult(params.createIntent(), PICK_FILE);
+                } catch (Exception e) {
+                    filePicked = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "GoodiecatApp");
         dashboardJs = readAsset("dashboard.js");
         web.setWebViewClient(new WebViewClient() {
@@ -406,6 +439,39 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == PICK_FILE && filePicked != null) {
+            filePicked.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            filePicked = null;
+            return;
+        }
+        super.onActivityResult(request, result, data);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // keep service logins (cookies) across app restarts
+        CookieManager.getInstance().flush();
+    }
+
+    // Back from a service's page goes straight to the dashboard, however many
+    // pages (or redirects) the service added to the history
+    boolean backToDashboard() {
+        String url = web.getUrl();
+        if (failed || base.isEmpty() || url == null || isDashboard(url) || url.startsWith(SETUP_PAGE)) return false;
+        WebBackForwardList history = web.copyBackForwardList();
+        for (int i = history.getCurrentIndex() - 1; i >= 0; i--) {
+            if (isDashboard(history.getItemAtIndex(i).getUrl())) {
+                web.goBackOrForward(i - history.getCurrentIndex());
+                return true;
+            }
+        }
+        web.loadUrl(base + "/");
+        return true;
+    }
+
+    @Override
     public void onBackPressed() {
         handleBack();
     }
@@ -415,6 +481,8 @@ public class MainActivity extends Activity {
         if (sheetOpen) {
             sheetOpen = false;
             web.evaluateJavascript("window.gcCloseSheet && gcCloseSheet()", null);
+        } else if (backToDashboard()) {
+            serviceInApp = false;
         } else if (!failed && web.canGoBack()) {
             web.goBack();
         } else if (server.isConfigured() && web.getUrl() != null && web.getUrl().startsWith(SETUP_PAGE) && !base.isEmpty()) {

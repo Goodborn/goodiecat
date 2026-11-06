@@ -21,9 +21,10 @@ function followPageHost(root) {
 }
 
 // A service row in the Docker containers list opens its page wherever it's
-// clicked or tapped, not only on the name.
+// clicked or tapped, not only on the name. (The Goodiecat app shows its own
+// panel for a row instead.)
 function openRowLink(event) {
-    if (event.defaultPrevented || event.button !== 0) return;
+    if (window.GoodiecatApp || event.defaultPrevented || event.button !== 0) return;
     const row = event.target.closest(".docker-container");
     if (!row || event.target.closest("a, button")) return;
     const link = row.querySelector("a[href]");

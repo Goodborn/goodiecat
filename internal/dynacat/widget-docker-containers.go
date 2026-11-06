@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -49,7 +50,15 @@ func (widget *dockerContainersWidget) initialize() error {
 }
 
 func (widget *dockerContainersWidget) update(ctx context.Context) {
+	var serverAddress string
+	if widget.Providers != nil && widget.Providers.app != nil {
+		if a := widget.Providers.app.Config.Goodiecat.ServerAddresses; len(a) > 0 {
+			serverAddress = a[0]
+		}
+	}
+
 	containers, err := fetchDockerContainers(
+		serverAddress,
 		widget.SockPath,
 		widget.HideByDefault,
 		widget.Category,
@@ -125,6 +134,50 @@ type dockerContainerJsonResponse struct {
 	State  string                `json:"State"`
 	Status string                `json:"Status"`
 	Labels dockerContainerLabels `json:"Labels"`
+	Ports  []dockerContainerPort `json:"Ports"`
+}
+
+type dockerContainerPort struct {
+	IP         string `json:"IP"`
+	PublicPort int    `json:"PublicPort"`
+	Type       string `json:"Type"`
+}
+
+// guessDockerContainerURL links a container without a url label to its lowest
+// TCP port published to the network (not just to the machine itself).
+func guessDockerContainerURL(container *dockerContainerJsonResponse, serverAddress string) string {
+	if serverAddress == "" {
+		return ""
+	}
+	best := 0
+	for _, p := range container.Ports {
+		if p.PublicPort == 0 || p.Type != "tcp" || strings.HasPrefix(p.IP, "127.") || p.IP == "::1" {
+			continue
+		}
+		if best == 0 || p.PublicPort < best {
+			best = p.PublicPort
+		}
+	}
+	if best == 0 {
+		return ""
+	}
+	return fmt.Sprintf("http://%s/", net.JoinHostPort(serverAddress, fmt.Sprint(best)))
+}
+
+// dockerContainerOverrides finds a container's entry under containers:, by
+// exact name first, then by pattern ("*-test", "sykino-*").
+func dockerContainerOverrides(name string, overrides map[string]map[string]string) (map[string]string, string, bool) {
+	if o, ok := overrides[name]; ok {
+		return o, name, true
+	}
+	for pattern, o := range overrides {
+		if strings.ContainsAny(pattern, "*?[") {
+			if ok, _ := path.Match(pattern, name); ok {
+				return o, pattern, true
+			}
+		}
+	}
+	return nil, "", false
 }
 
 type dockerContainerLabels map[string]string
@@ -190,6 +243,7 @@ func dockerContainerStateToStateIcon(state string) string {
 }
 
 func fetchDockerContainers(
+	serverAddress string,
 	socketPath string,
 	hideByDefault bool,
 	category string,
@@ -211,7 +265,7 @@ func fetchDockerContainers(
 
 		dc := dockerContainer{
 			Name:        deriveDockerContainerName(container, formatNames),
-			URL:         container.Labels.getOrDefault(dockerContainerLabelURL, ""),
+			URL:         container.Labels.getOrDefault(dockerContainerLabelURL, guessDockerContainerURL(container, serverAddress)),
 			Description: container.Labels.getOrDefault(dockerContainerLabelDescription, ""),
 			SameTab:     stringToBool(container.Labels.getOrDefault(dockerContainerLabelSameTab, "false")),
 			Image:       container.Image,
@@ -386,11 +440,11 @@ func fetchDockerContainersFromSource(
 			continue
 		}
 
-		overrides, ok := labelOverrides[name]
+		overrides, key, ok := dockerContainerOverrides(name, labelOverrides)
 		if !ok {
 			continue
 		}
-		seen[name] = true
+		seen[key] = true
 
 		if container.Labels == nil {
 			container.Labels = make(dockerContainerLabels)
@@ -403,7 +457,7 @@ func fetchDockerContainersFromSource(
 
 	if showMissing && !runningOnly {
 		for name, overrides := range labelOverrides {
-			if seen[name] {
+			if seen[name] || strings.ContainsAny(name, "*?[") {
 				continue
 			}
 

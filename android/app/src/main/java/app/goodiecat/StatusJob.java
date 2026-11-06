@@ -109,15 +109,12 @@ public class StatusJob extends JobService {
                 if (alertDown && !firstRun && wasUp.contains(e.getKey())) notify(ctx, e.getKey(), e.getKey() + " is down", e.getValue());
             }
         }
-        // a running container that vanished entirely (removed, or mid-recreate)
+        // a removed container is forgotten: no alert, and any old one is cleared
         for (String name : wasUp) {
-            if (!now.containsKey(name)) {
-                down.add(name);
-                if (alertDown) notify(ctx, name, name + " is gone", "The container no longer exists");
-            }
+            if (!now.containsKey(name)) clear(ctx, name);
         }
         for (String name : wasDown) {
-            if (!now.containsKey(name)) down.add(name);
+            if (!now.containsKey(name)) clear(ctx, name);
         }
 
         prefs.edit().putStringSet("up", up).putStringSet("down", down).apply();
