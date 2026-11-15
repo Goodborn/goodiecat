@@ -61,7 +61,9 @@ environment:
 
 ### ENABLE_EDITOR
 
-Permanently disables the interactive page editor. Set it to `false`, `0`, `f`, `no`, or `off` to hide the edit button on every page, stop the editor assets from loading, and unregister the `/api/editor/*` endpoints:
+Without a login set up, the page editor is off: anyone who can open the dashboard could otherwise read and change the whole config. Set `ENABLE_EDITOR=true` to turn it on anyway (only on a network you trust). With a login, it's on for signed-in people.
+
+Set it to `false`, `0`, `f`, `no`, or `off` to disable the editor even with a login: the edit button is hidden on every page, the editor assets don't load, and the `/api/editor/*` endpoints are unregistered:
 
 ```yaml
 environment:
@@ -179,7 +181,7 @@ The global page update interval can be disabled by:
 | `ENABLE_DYNAMIC_UPDATE` | `true` | Set to `false`, `0`, or `f` to disable automatic widget refresh. Useful for static views or default glance behaviour. |
 | `EDITOR_SEPARATE_PAGE_FILES` | `true` | Set to `false`, `0`, or `f` to write new pages inline into the main config instead of a separate `$include` file. |
 | `EDITOR_SEPARATE_WIDGET_FILES` | `false` | Set to `true`, `1`, or `t` to write new Widget Editor widgets to their own `$include` file next to the page. |
-| `ENABLE_EDITOR` | `true` | Set to `false`, `0`, `f`, `no`, or `off` to disable the page editor everywhere. Editor config keys are ignored with a startup warning. |
+| `ENABLE_EDITOR` | on with a login, off without | Set to `true` to allow the page editor without a login (anyone on the network could edit). Set to `false`, `0`, `f`, `no`, or `off` to disable it everywhere. Editor config keys are ignored with a startup warning. |
 | `EDITOR_REQUIRE_LOGIN` | `true` | Set to `false`, `0`, `f`, `no`, or `off` to let anonymous visitors use the page editor. Only applies when authentication is configured. |
 
 ## ZFS Mountpoint Support

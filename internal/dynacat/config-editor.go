@@ -39,12 +39,28 @@ func editorRequiresLoginFromEnv() (required bool, set bool) {
 	return true, set
 }
 
+// editorExplicitlyEnabled reports whether ENABLE_EDITOR is set to a true value (not just left out).
+func editorExplicitlyEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ENABLE_EDITOR"))) {
+	case "true", "1", "t", "yes", "on":
+		return true
+	}
+	return false
+}
+
 func (a *application) setupEditorLoginRequirement() {
 	required, set := editorRequiresLoginFromEnv()
 	if !a.EditorEnabled {
 		return
 	}
 	if !a.AnyAuthEnabled() {
+		// Without a login, the editor would let anyone who can open the dashboard read and change the whole
+		// config (addresses, keys, widgets that make requests). Off unless asked for by name.
+		if !editorExplicitlyEnabled() {
+			a.EditorEnabled = false
+			slog.Info("The web editor is off because no login is set up; edit goodiecat.yml, or set ENABLE_EDITOR=true to turn it on anyway")
+			return
+		}
 		if set {
 			slog.Warn("EDITOR_REQUIRE_LOGIN is ignored because no authentication is configured")
 		}
