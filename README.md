@@ -34,7 +34,7 @@ It installs Docker if you don't have it, asks for your city (for the weather), a
 
 ## Good to know
 
-- **Update:** run the install command again. Your settings are kept.
+- **Update:** run the install command again. Your settings are kept, and so is a `docker-compose.yml` you changed.
 - **Change things:** edit `~/goodiecat/config/goodiecat.yml`. The dashboard updates as soon as you save.
 - **Everything else** (away from home, alerts, adding widgets): **[the guide](docs/goodiecat.md)**.
 

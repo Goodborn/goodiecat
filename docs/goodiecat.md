@@ -23,7 +23,7 @@ The installer:
 2. creates a `goodiecat` folder in your home folder,
 3. picks a free port (8080 unless it's taken) and makes a random **app token** for the phone app,
 4. asks for your city, for the weather (you can skip it),
-5. starts Goodiecat and shows you the address and the app token.
+5. starts Goodiecat, opens it in your browser and shows you the address and the app token.
 
 > **Lost the app token?** It's in `~/goodiecat/.env`, on the line `GOODIECAT_APP_TOKEN=`.
 

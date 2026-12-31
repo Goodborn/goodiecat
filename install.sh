@@ -66,10 +66,21 @@ $SUDO docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing.
 # --- files ----------------------------------------------------------------
 mkdir -p "$DIR/config" "$DIR/assets"
 cd "$DIR"
-fetch "$REPO_RAW/examples/docker-compose.yml" > docker-compose.yml
+# An existing docker-compose.yml is only replaced when it's one of ours as it came (these are all of them so far).
+# One that was changed, with other networks, folders or an image of its own, is somebody's working setup: it stays.
+OURS="292c744b4a6c7efbda81dc209ec08301b2c29956fde5aba09d6cfc0ce49ad612
+3accacd7fa72dd8d38a2d9be090d3bef4353851a55fea2a190db751cd0077a0e"
+KEPT=""
+fetch "$REPO_RAW/examples/docker-compose.yml" > .docker-compose.new || { rm -f .docker-compose.new; fail "Couldn't download the setup file. Are you online?"; }
+if [ -f docker-compose.yml ] && ! cmp -s docker-compose.yml .docker-compose.new; then
+    SUM=$(sha256sum docker-compose.yml 2>/dev/null | cut -d' ' -f1)
+    case " $(echo $OURS) " in *" ${SUM:-none} "*) ;; *) KEPT=1 ;; esac
+fi
+if [ -n "$KEPT" ]; then rm -f .docker-compose.new; else mv .docker-compose.new docker-compose.yml; fi
 
 if [ -f .env ]; then
     say "Updating your existing Goodiecat in $DIR"
+    [ -z "$KEPT" ] || info "Your docker-compose.yml has changes of your own, so it stays as it is."
     # shellcheck disable=SC1091
     . ./.env
     PORT="${GOODIECAT_PORT:-8080}"
@@ -104,8 +115,15 @@ fi
 # Compose prefers the environment over .env, so pass the port we settled on
 export GOODIECAT_PORT="$PORT"
 say "Starting Goodiecat…"
-$SUDO docker compose pull -q
+# (an image of your own, or no internet: what's here is started)
+$SUDO docker compose pull -q || info "The newest version couldn't be downloaded; starting the one that's here."
 $SUDO docker compose up -d
+# up in a second or two; only then is it said to run
+i=0
+until fetch "http://localhost:$PORT/api/goodiecat/hello" 2>/dev/null | grep -q goodiecat; do
+    i=$((i + 1)); [ $i -lt 30 ] || fail "It didn't start. To see why:  cd $DIR && $SUDO docker compose logs"
+    sleep 1
+done
 
 # the address this computer goes out by, which is the one other devices know it by
 ADDR=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' | head -n 1)
@@ -114,7 +132,8 @@ ADDR=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src
 TOKEN=$(sed -n 's/^GOODIECAT_APP_TOKEN=//p' .env)
 
 say "✅ Goodiecat is running"
-info "Open it in a browser:   http://$ADDR:$PORT"
+info "On this computer:       http://localhost:$PORT"
+info "On any other at home:   http://$ADDR:$PORT"
 echo
 info "On your phone: scan this with the camera (same Wi-Fi). It gets you the app"
 info "and connects it, nothing to type."
@@ -124,3 +143,6 @@ info "             token    $TOKEN"
 echo
 info "Your settings:   $DIR/config/goodiecat.yml"
 info "Update later:    run this installer again"
+if command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -z "${GOODIECAT_DIR:-}" ]; then
+    xdg-open "http://localhost:$PORT" >/dev/null 2>&1 || true
+fi
