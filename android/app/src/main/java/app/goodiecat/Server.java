@@ -113,6 +113,8 @@ final class Server {
                         continue;
                     }
                 }
+                // no such page: some other device has this address now
+                if (code == 404 || code == 405) return new Probe(null, false);
                 return new Probe(code < 500 ? current : null, false);
             }
             return new Probe(null, false);
@@ -121,6 +123,16 @@ final class Server {
         } catch (Exception e) {
             return new Probe(null, false);
         }
+    }
+
+    static int port(String base) {
+        return base.isEmpty() ? 0 : Math.max(0, Uri.parse(base).getPort());
+    }
+
+    // a plain numbered address at home, the kind a router hands out anew
+    static boolean isHomeAddress(String base) {
+        String h = host(base);
+        return h != null && h.matches("(10\\.\\d+|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d+\\.\\d+");
     }
 
     static String host(String base) {

@@ -17,120 +17,169 @@
         --primary: #a78bfa;
         --bad: #f08080;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
         margin: 0;
         min-height: 100vh;
-        padding: 28px 18px 40px;
+        padding: 7vh 20px 40px;
         background:
-            radial-gradient(500px 260px at 20% -10%, rgb(167 139 250 / .14), transparent 70%),
+            radial-gradient(560px 340px at 50% -6%, rgb(167 139 250 / .17), transparent 70%),
+            radial-gradient(420px 300px at 100% 105%, rgb(255 111 181 / .07), transparent 70%),
             var(--bg);
         color: var(--text);
         font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
     }
-    .wrap { max-width: 440px; margin: 0 auto; }
-    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-    .brand svg { width: 52px; height: 52px; }
-    h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
-    .lead { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-    .card {
-        padding: 18px 16px;
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: var(--card);
+    .wrap { max-width: 420px; margin: 0 auto; }
+    .logo { position: relative; width: 170px; height: 150px; margin: 0 auto; display: grid; place-items: center; }
+    .logo svg { width: 84px; height: 84px; }
+    .logo i { position: absolute; left: 50%; top: 50%; width: 170px; height: 170px; margin: -85px; border-radius: 50%; border: 1.5px solid var(--primary); opacity: 0; }
+    .looking .logo i { animation: ring 3.2s linear infinite; }
+    .looking .logo i:nth-of-type(2) { animation-delay: -1.07s; }
+    .looking .logo i:nth-of-type(3) { animation-delay: -2.13s; }
+    @keyframes ring { from { transform: scale(.45); opacity: .5; } to { transform: scale(1); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .looking .logo i { animation: none; } }
+    h1 { margin: 4px 0 0; font-size: 27px; line-height: 1.2; letter-spacing: -.02em; }
+    .lead { margin: 8px 0 24px; color: #a4aabb; }
+    .found { display: grid; gap: 12px; }
+    .server {
+        display: flex; align-items: center; gap: 14px; width: 100%; margin: 0; padding: 14px; text-align: left;
+        border: 1px solid var(--line); border-radius: 22px; color: var(--text); font-weight: 400;
+        background: linear-gradient(rgb(255 255 255 / .065), rgb(255 255 255 / .03));
+        animation: rise .5s cubic-bezier(.2, .8, .3, 1);
     }
-    label { display: block; margin: 14px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+    .server:first-child { border-color: rgb(167 139 250 / .6); }
+    .server:active { transform: scale(.985); }
+    @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
+    .tile { position: relative; flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; color: var(--primary); background: rgb(167 139 250 / .13); }
+    .tile svg { width: 27px; }
+    .tile::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border: 3px solid #15161c; border-radius: 50%; background: #3ddc84; box-sizing: content-box; }
+    .server b { display: block; font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+    .server span { color: #a4aabb; font-size: 13.5px; }
+    .server > svg { flex: none; width: 18px; margin-left: auto; color: var(--muted); }
+    .row { display: flex; justify-content: center; gap: 6px; margin-top: 16px; }
+    .quiet { width: auto; margin: 0; padding: 11px 15px; border-radius: 99px; background: none; color: #a4aabb; font-weight: 500; font-size: 14px; }
+    .quiet:active { background: rgb(255 255 255 / .07); }
+    .card { margin-top: 14px; padding: 20px 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); text-align: left; }
+    [hidden] { display: none !important; }
+    label { display: block; margin: 16px 0 7px; font-size: 14px; font-weight: 600; }
     label:first-child { margin-top: 0; }
-    input {
-        width: 100%;
-        padding: 12px 14px;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        background: var(--surface);
-        color: var(--text);
-        font: inherit;
-        outline: none;
-    }
+    label small { color: var(--muted); font-weight: 400; font-size: 13px; }
+    input { width: 100%; padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; outline: none; }
     input:focus { border-color: var(--primary); }
     .hint { margin-top: 6px; font-size: 13px; color: var(--muted); }
-    button {
-        width: 100%;
-        margin-top: 20px;
-        padding: 13px;
-        border: 0;
-        border-radius: 10px;
-        background: var(--primary);
-        color: #160f2b;
-        font: inherit;
-        font-weight: 650;
-        cursor: pointer;
-    }
+    button { width: 100%; margin-top: 20px; padding: 14px; border: 0; border-radius: 14px; background: var(--primary); color: #160f2b; font: inherit; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .6; }
-    .msg { min-height: 22px; margin-top: 12px; font-size: 14px; text-align: center; color: var(--bad); }
-    code { padding: 1px 5px; border-radius: 5px; background: var(--surface); font-size: 13px; }
+    .msg { margin-top: 14px; font-size: 14px; color: var(--bad); }
+    .tip { margin: 26px auto 0; max-width: 330px; font-size: 13px; color: var(--muted); }
 </style>
 </head>
-<body>
+<body class="looking">
 <div class="wrap">
-    <div class="brand">
+    <div class="logo"><i></i><i></i><i></i>
         <svg viewBox="0 0 512 512" fill="none" aria-hidden="true">
             <defs><linearGradient id="f" x1="96" y1="60" x2="420" y2="470" gradientUnits="userSpaceOnUse"><stop stop-color="#9B6BFF"/><stop offset="1" stop-color="#FF6FB5"/></linearGradient></defs>
             <path d="M78 236 C62 150 70 84 96 58 C112 44 168 82 214 124 C238 118 274 118 298 124 C344 82 400 44 416 58 C442 84 450 150 434 236 C462 278 470 330 450 372 C418 440 342 470 256 470 C170 470 94 440 62 372 C42 330 50 278 78 236 Z" fill="url(#f)"/>
             <path d="M150 300 C166 276 198 276 214 300 M298 300 C314 276 346 276 362 300" stroke="#2A1840" stroke-width="20" stroke-linecap="round"/>
             <path d="M240 336 H272 C276 336 278 340 275 343 L260 357 C258 359 254 359 252 357 L237 343 C234 340 236 336 240 336 Z" fill="#2A1840"/>
         </svg>
-        <div>
-            <h1>Goodiecat</h1>
-            <p class="lead">Connect to your dashboard</p>
-        </div>
+    </div>
+    <h1 id="title">Looking for your Goodiecat</h1>
+    <p class="lead" id="lead">Just a moment, I'm looking around your Wi‑Fi.</p>
+
+    <div class="found" id="found"></div>
+    <div class="msg" id="msg" role="status"></div>
+    <div class="row">
+        <button class="quiet" type="button" id="again" disabled>Looking…</button>
+        <button class="quiet" type="button" id="type">Type the address</button>
     </div>
 
-    <form class="card" id="form" autocomplete="off">
-        <label for="home">Goodiecat address</label>
-        <input id="home" inputmode="url" placeholder="192.168.1.10:8080" required>
-        <div class="hint">How you open it at home, with the port.</div>
+    <form class="card" id="form" autocomplete="off" hidden>
+        <label for="home">Address at home</label>
+        <input id="home" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <div class="hint">The installer showed it on your computer.</div>
 
-        <label for="remote">Remote address (optional)</label>
-        <input id="remote" inputmode="url" placeholder="100.64.0.10:8080">
-        <div class="hint">Used when the home address doesn't answer, for example your server's Tailscale address. Service links are opened through it too.</div>
+        <label for="remote">Address when you're away <small>(optional)</small></label>
+        <input id="remote" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <div class="hint">For example your computer's Tailscale address. Used when the home one doesn't answer.</div>
 
-        <label for="token">App token (optional)</label>
-        <input id="token" type="password" placeholder="goodiecat.app-token from your config">
-        <div class="hint">Lets you start, stop and restart containers. Set <code>app-token</code> under <code>goodiecat:</code> in goodiecat.yml.</div>
+        <label for="token">App token <small>(optional)</small></label>
+        <input id="token" type="password">
+        <div class="hint">Lets you start, stop and restart your apps, and finds Goodiecat again when its address changes.</div>
 
         <button id="save" type="submit">Connect</button>
-        <div class="msg" id="msg" role="status"></div>
     </form>
+
+    <p class="tip" id="tip">Even easier: run the installer again on your computer and scan the code it shows with your phone's camera.</p>
 </div>
 <script>
     var s = JSON.parse(GoodiecatApp.getServer() || '{}');
-    var tokenField = document.getElementById('token');
-    document.getElementById('home').value = s.home || '';
-    document.getElementById('remote').value = s.remote || '';
+    var $ = function (id) { return document.getElementById(id); };
+    $('home').value = s.home || '';
+    $('remote').value = s.remote || '';
     // the saved token is never shown again; leaving the field empty keeps it
-    if (s.hasToken) tokenField.placeholder = 'Saved (leave empty to keep it)';
+    if (s.hasToken) { $('token').placeholder = 'Saved (leave empty to keep it)'; $('tip').hidden = true; }
 
-    var btn = document.getElementById('save');
-    var msg = document.getElementById('msg');
-
-    document.getElementById('form').addEventListener('submit', function (e) {
-        e.preventDefault();
-        btn.disabled = true;
-        btn.textContent = 'Connecting…';
-        msg.textContent = '';
-        var token = tokenField.value;
-        GoodiecatApp.saveServer(
-            document.getElementById('home').value,
-            document.getElementById('remote').value,
-            token,
-            !!s.hasToken && token === '');
-    });
-
-    window.setupResult = function (ok, text) {
-        btn.disabled = false;
-        btn.textContent = 'Connect';
-        msg.textContent = ok ? '' : text;
+    var list = {}, count = 0, tries = 0, later, opened = false;
+    function words(title, lead) { $('title').textContent = title; $('lead').textContent = lead; }
+    function busy(on) {
+        document.body.classList.toggle('looking', on);
+        $('again').disabled = on;
+        $('again').textContent = on ? 'Looking…' : 'Look again';
+    }
+    function find() {
+        clearTimeout(later);
+        list = {}; count = 0; tries = 0;
+        $('found').textContent = ''; $('msg').textContent = '';
+        words('Looking for your Goodiecat', "Just a moment, I'm looking around your Wi‑Fi.");
+        busy(true);
+        GoodiecatApp.find();
+    }
+    window.setupFound = function (base, name) {
+        if (list[base]) return;
+        list[base] = true; count++;
+        // the fields came up only because nothing was found; away again, unless in use
+        if (opened && !$('home').value && !$('form').contains(document.activeElement)) { $('form').hidden = true; opened = false; }
+        var short = base.replace(/^https?:\/\//, '');
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'server';
+        b.innerHTML = '<div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2.5" y="3.5" width="19" height="7" rx="2"/><rect x="2.5" y="13.5" width="19" height="7" rx="2"/><path d="M6.5 7h.01M6.5 17h.01M13 7h5M13 17h5"/></svg></div><div><b></b><span></span></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
+        b.querySelector('b').textContent = name || 'Goodiecat';
+        b.querySelector('span').textContent = 'On your home network · ' + short;
+        b.onclick = function () { save(base, $('remote').value, $('token').value); };
+        $('found').appendChild(b);
+        words(count > 1 ? 'Which one is yours?' : 'Found your Goodiecat', 'Tap it to connect.');
     };
+    window.setupSearched = function () {
+        busy(false);
+        if (!count) {
+            words("Couldn't find it yet", "Is the computer on, and is this phone on the same Wi‑Fi? I'll keep looking.");
+            if (!tries++ && $('form').hidden) { $('form').hidden = false; opened = true; }
+            // the Wi‑Fi may only just be joining, or the computer starting
+            clearTimeout(later);
+            later = setTimeout(function () { busy(true); GoodiecatApp.find(); }, 4000);
+        }
+    };
+
+    function save(home, remote, token) {
+        $('save').disabled = true;
+        $('save').textContent = 'Connecting…';
+        $('msg').textContent = '';
+        document.body.classList.add('looking');
+        GoodiecatApp.saveServer(home, remote, token, !!s.hasToken && token === '');
+    }
+    $('form').addEventListener('submit', function (e) { e.preventDefault(); save($('home').value, $('remote').value, $('token').value); });
+    $('again').onclick = find;
+    $('type').onclick = function () { $('form').hidden = !$('form').hidden; if (!$('form').hidden) $('home').focus(); };
+    window.setupResult = function (ok, text) {
+        $('save').disabled = false;
+        $('save').textContent = 'Connect';
+        document.body.classList.toggle('looking', $('again').disabled);
+        $('msg').textContent = ok ? '' : text;
+    };
+    // opened to change the settings: they're in view, the search runs along
+    if (s.home) $('form').hidden = false;
+    find();
 </script>
 </body>
 </html>

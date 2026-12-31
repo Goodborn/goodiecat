@@ -107,17 +107,20 @@ say "Starting Goodiecat…"
 $SUDO docker compose pull -q
 $SUDO docker compose up -d
 
-ADDR=$( (hostname -I 2>/dev/null || true) | awk '{print $1}')
-[ -n "$ADDR" ] || ADDR=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+# the address this computer goes out by, which is the one other devices know it by
+ADDR=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' | head -n 1)
+[ -n "$ADDR" ] || ADDR=$( (hostname -I 2>/dev/null || true) | awk '{print $1}')
 [ -n "$ADDR" ] || ADDR="this-computer"
 TOKEN=$(sed -n 's/^GOODIECAT_APP_TOKEN=//p' .env)
 
 say "✅ Goodiecat is running"
 info "Open it in a browser:   http://$ADDR:$PORT"
 echo
-info "Phone app (Android): https://github.com/Goodborn/goodiecat/releases/latest"
-info "  Goodiecat address:  $ADDR:$PORT"
-info "  App token:          $TOKEN"
+info "On your phone: scan this with the camera (same Wi-Fi). It gets you the app"
+info "and connects it, nothing to type."
+$SUDO docker compose exec -T goodiecat /app/goodiecat connect:code "$ADDR:$PORT" 2>/dev/null || info "(no code this time: use the address and token below)"
+info "Or by hand:  address  $ADDR:$PORT"
+info "             token    $TOKEN"
 echo
 info "Your settings:   $DIR/config/goodiecat.yml"
 info "Update later:    run this installer again"

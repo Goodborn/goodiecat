@@ -64,9 +64,11 @@ Find the `docker-containers` widget in the file and add your container under `co
               jellyfin:
                 name: Jellyfin
                 description: Movies and shows
-                url: http://192.168.1.10:8096
+                url: http://localhost:8096
                 icon: sh:jellyfin
 ```
+
+Write `localhost` and the service's port. Goodiecat turns it into the address you opened the dashboard at, so the link also works on your phone, over Tailscale, and after your router gives the computer a new address.
 
 Icons: `sh:` + a name from [selfh.st/icons](https://selfh.st/icons), or `mdi:` + a name from [Material Design Icons](https://pictogrammers.com/library/mdi/).
 
@@ -95,12 +97,18 @@ Goodiecat has every widget Dynacat has: RSS, bookmarks, calendars, Jellyfin, Pi-
 
 **Install:** download [**Goodiecat.apk**](https://github.com/Goodborn/goodiecat/releases/latest/download/Goodiecat.apk) on the phone and open it. Android may ask you to allow installing apps from your browser. Android 8 or newer.
 
-**Set up:**
+**Connect it, the easy way:** with the phone on the same Wi-Fi, point its camera at the code the installer shows on your computer (run the installer again to see it again), then tap **Open the Goodiecat app**. Address and token are filled in for you.
+
+**Or open the app:** it looks around your Wi-Fi and shows the dashboards it finds. Tap yours. It only looks at your own home network and sends nothing anywhere else.
+
+If your router gives the computer a new address one day, the app finds it again by itself (this needs the app token, which is how it knows it's really yours).
+
+**Or type it in** with **Type the address**:
 
 | Field | What to type |
 | --- | --- |
-| Goodiecat address | The address from the installer, like `192.168.1.10:8080` |
-| Remote address *(optional)* | How to reach the same computer when you're away, like its Tailscale address `100.x.y.z:8080` |
+| Address at home | The address the installer showed |
+| Address when you're away *(optional)* | How to reach the same computer from elsewhere, for example its Tailscale address and the same port |
 | App token *(optional)* | The token from the installer. Without it you can look, but not start or stop. |
 
 You can change these later from the ⚙️ gear icon → **Server** → **Change**.
@@ -150,8 +158,10 @@ goodiecat:
     mountpoints:
       "/host": { name: System, hide: false }
   # links to these addresses follow whatever address you opened the
-  # dashboard on, so one config works at home and over Tailscale or a VPN
-  server-addresses: [192.168.1.10]
+  # dashboard on, so one config works at home and over Tailscale or a VPN.
+  # Links in the services list to a port of a running container do this by
+  # themselves; this is for the others, such as bookmarks
+  server-addresses: [localhost]
 ```
 
 **Live usage.** Each running service in the Docker containers list shows

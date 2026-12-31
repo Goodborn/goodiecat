@@ -26,9 +26,9 @@ curl -fsSL https://raw.githubusercontent.com/Goodborn/goodiecat/main/install.sh 
 
 It installs Docker if you don't have it, asks for your city (for the weather), and starts Goodiecat.
 
-**2. Open** the address it shows you, like `http://192.168.1.10:8080`, in any browser.
+**2. Open** the address it shows you in any browser.
 
-**3. Get the app:** download [**Goodiecat.apk**](https://github.com/Goodborn/goodiecat/releases/latest/download/Goodiecat.apk) on your Android phone and type in the address and app token the installer showed you.
+**3. Get it on your phone:** point your Android phone's camera at the code the installer shows. It gets you the app and connects it, nothing to type. (Or download [**Goodiecat.apk**](https://github.com/Goodborn/goodiecat/releases/latest/download/Goodiecat.apk) yourself: it finds your dashboard on your Wi-Fi.)
 
 <p align="center"><img src=".github/screenshots/app-screens.png" alt="The app: tap a service, alerts, setup"></p>
 

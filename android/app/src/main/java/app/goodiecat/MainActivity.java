@@ -241,6 +241,7 @@ public class MainActivity extends Activity {
         }
         getWindow().getDecorView().setBackgroundColor(BACKGROUND);
 
+        if (openConnectLink(getIntent())) return;
         if (!server.isConfigured()) {
             showSetup();
             return;
@@ -258,6 +259,35 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
         }).start();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openConnectLink(intent);
+    }
+
+    // goodiecat://connect?address=…&token=…, from the code the installer shows.
+    // Any web page could hold such a link, so it's asked about first.
+    boolean openConnectLink(Intent intent) {
+        Uri link = intent == null ? null : intent.getData();
+        if (link == null || !"goodiecat".equals(link.getScheme()) || !"connect".equals(link.getHost())) return false;
+        // not again when the screen is rebuilt or the app reopened from recents
+        intent.setData(null);
+        String address = Server.normalize(String.valueOf(link.getQueryParameter("address")));
+        String host = Server.host(address);
+        if (host == null || host.isEmpty() || !(address.startsWith("http://") || address.startsWith("https://"))) return false;
+        String token = link.getQueryParameter("token");
+        if (!server.isConfigured()) showSetup();
+        else if (base.isEmpty()) connect();
+        new AlertDialog.Builder(this)
+                .setTitle("Connect to your Goodiecat?")
+                .setMessage("At " + address.replaceFirst("^https?://", "")
+                        + (server.isConfigured() ? ". It takes the place of the one this app uses now." : ". Only say yes if you scanned its code yourself."))
+                .setPositiveButton("Connect", (d, w) -> tryServer(address, "", token == null ? "" : token))
+                .setNegativeButton("Not now", null)
+                .show();
+        return true;
     }
 
     boolean isDashboard(String url) {
@@ -449,9 +479,37 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveServer(String home, String remote, String token, boolean keepToken) {
             if (!trustedPage) return;
+            tryServer(home, remote, keepToken ? server.token : token);
+        }
+
+        // the setup page looks for Goodiecat on this Wi-Fi: each one found is
+        // told to it as it answers, then that the search is over
+        @JavascriptInterface
+        public void find() {
+            if (!trustedPage) return;
+            Finder old = finder;
+            if (old != null) old.stopped = true;
+            Finder f = new Finder();
+            finder = f;
+            new Thread(() -> {
+                f.search(Server.port(server.home), server.token, x -> runOnUiThread(() -> {
+                    if (finder == f) web.evaluateJavascript("window.setupFound && setupFound("
+                            + JSONObject.quote(x.base) + "," + JSONObject.quote(x.name) + ")", null);
+                }));
+                runOnUiThread(() -> {
+                    if (finder == f) web.evaluateJavascript("window.setupSearched && setupSearched()", null);
+                });
+            }).start();
+        }
+    }
+
+    Finder finder;
+
+    // checks the address answers, then saves and opens it
+    void tryServer(String home, String remote, String token) {
             String h = Server.normalize(home);
             String r = Server.normalize(remote);
-            String t = keepToken ? server.token : token;
+            String t = token;
             new Thread(() -> {
                 Server.Probe homeP = h.isEmpty() ? new Server.Probe(null, false) : Server.probe(h, 3000);
                 Server.Probe remoteP = r.isEmpty() ? new Server.Probe(null, false) : Server.probe(r, 6000);
@@ -473,6 +531,7 @@ public class MainActivity extends Activity {
                             getSharedPreferences(StatusJob.PREFS, MODE_PRIVATE).edit()
                                     .remove("up").remove("down").apply();
                         }
+                        if (finder != null) finder.stopped = true;
                         Server.save(MainActivity.this, home2, remote2, t);
                         server = Server.load(MainActivity.this);
                         applyAlertSettings();
@@ -480,7 +539,6 @@ public class MainActivity extends Activity {
                     }
                 });
             }).start();
-        }
     }
 
     // Dashboard links usually use the home address; swap in whichever one works
@@ -501,6 +559,10 @@ public class MainActivity extends Activity {
     }
 
     void setupResult(boolean ok, String message) {
+        if (web.getUrl() == null || !web.getUrl().startsWith(SETUP_PAGE)) {
+            if (!ok) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            return;
+        }
         web.evaluateJavascript("window.setupResult && setupResult(" + ok + "," + JSONObject.quote(message) + ")", null);
     }
 
@@ -600,7 +662,15 @@ public class MainActivity extends Activity {
     void connect() {
         swipe.setRefreshing(true);
         new Thread(() -> {
-            Server.Probe found = server.reachableBase();
+            Server.Probe first = server.reachableBase();
+            // the home address stopped answering: the router may have given the
+            // computer a new one, so it's looked for on this Wi-Fi
+            String moved = first.base == null ? findAgain() : null;
+            Server.Probe found = moved != null ? new Server.Probe(moved, false) : first;
+            if (first.base != null && !first.base.equals(server.home) && first.base.equals(server.remote)) {
+                // open through the remote address already; at home, learn the new one quietly
+                new Thread(this::findAgain).start();
+            }
             runOnUiThread(() -> {
                 if (found.base == null) {
                     showError(found.certProblem);
@@ -612,6 +682,29 @@ public class MainActivity extends Activity {
                 web.loadUrl(base + "/");
             });
         }).start();
+    }
+
+    // Looks for this same Goodiecat at a new address on the Wi-Fi; when it's
+    // there (it knows the app token), that's its home address from now on.
+    // One that can't prove it is left for the person to pick in the settings.
+    String findAgain() {
+        Server s = server;
+        if (s.token.isEmpty() || !Server.isHomeAddress(s.home)) return null;
+        Finder f = new Finder();
+        String[] at = {null};
+        f.search(Server.port(s.home), s.token, x -> {
+            if (!x.proven) return;
+            at[0] = x.base;
+            f.stopped = true;
+        });
+        if (at[0] == null || at[0].equals(s.home)) return at[0];
+        runOnUiThread(() -> {
+            // (not when another server was set up meanwhile)
+            if (!server.home.equals(s.home)) return;
+            Server.save(this, at[0], s.remote, s.token);
+            server = Server.load(this);
+        });
+        return at[0];
     }
 
     // Coming back to the app after leaving home (or arriving home): if the
@@ -648,7 +741,8 @@ public class MainActivity extends Activity {
                 + "<h2 style='margin:0 0 12px'>Can't reach Goodiecat</h2>"
                 + "<p>Tried " + escape(String.join(" and ", server.bases())) + ".</p>"
                 + "<p>" + remoteHint + "</p><p>Pull down to try again.</p>"
-                + "<p><a style='color:#a78bfa' href='#' onclick='GoodiecatApp.openServerSettings();return false'>Server settings</a></p></body>",
+                + "<p><a style='display:inline-block;margin-top:8px;padding:12px 20px;border-radius:14px;background:#a78bfa;color:#160f2b;font-weight:600;text-decoration:none' href='#' "
+                + "onclick='GoodiecatApp.openServerSettings();return false'>Look for it</a></p></body>",
                 "text/html", "utf-8", null);
     }
 

@@ -131,6 +131,20 @@ func (m *goodiecatPortMemory) update(list []dockerPortsJSON) []int {
 	return slices.Clone(out)
 }
 
+// publishedPorts: the host ports containers answer on right now
+func publishedPorts(list []dockerPortsJSON) []int {
+	out := []int{}
+	for _, c := range list {
+		for _, p := range c.Ports {
+			if p.PublicPort > 0 && !strings.HasPrefix(p.IP, "127.") && p.IP != "::1" && !slices.Contains(out, p.PublicPort) {
+				out = append(out, p.PublicPort)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // GET /api/goodiecat/removed-ports: host ports of removed containers, used
 // by the page to hide links to them. Docker unreachable -> nothing hidden.
 func (a *application) handleGoodiecatRemovedPorts(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +161,7 @@ func (a *application) handleGoodiecatRemovedPorts(w http.ResponseWriter, r *http
 			defer resp.Body.Close()
 			var list []dockerPortsJSON
 			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&list) == nil {
-				writeGoodiecatJSON(w, http.StatusOK, map[string]any{"ok": true, "ports": a.goodiecatPorts().update(list)})
+				writeGoodiecatJSON(w, http.StatusOK, map[string]any{"ok": true, "ports": a.goodiecatPorts().update(list), "own": publishedPorts(list)})
 				return
 			}
 		}

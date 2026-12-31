@@ -23,6 +23,7 @@ const (
 	cliIntentSecretMake
 	cliIntentPasswordHash
 	cliIntentUpdate
+	cliIntentConnectCode
 )
 
 type cliOptions struct {
@@ -57,6 +58,7 @@ func parseCliOptions() (*cliOptions, error) {
 		fmt.Println("  secret:make           Generate a random secret key")
 		fmt.Println("  sensors:print         List all sensors")
 		fmt.Println("  mountpoint:info       Print information about a given mountpoint path")
+		fmt.Println("  connect:code <addr>   Show the code that connects the phone app")
 		fmt.Println("  diagnose              Run diagnostic checks")
 		fmt.Println("  update                Update to the latest release (Windows installer only)")
 	}
@@ -101,6 +103,8 @@ func parseCliOptions() (*cliOptions, error) {
 		switch args[0] {
 		case "password:hash":
 			intent = cliIntentPasswordHash
+		case "connect:code":
+			intent = cliIntentConnectCode
 		case "mountpoint:info":
 			intent = cliIntentMountpointInfo
 		default:

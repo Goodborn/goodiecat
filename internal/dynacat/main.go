@@ -70,6 +70,8 @@ func Main() int {
 		fmt.Println(string(contents))
 	case cliIntentSensorsPrint:
 		return cliSensorsPrint()
+	case cliIntentConnectCode:
+		return cliGoodiecatConnectCode(options.args[1], os.Getenv("GOODIECAT_APP_TOKEN"))
 	case cliIntentMountpointInfo:
 		return cliMountpointInfo(options.args[1])
 	case cliIntentDiagnose:

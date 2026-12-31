@@ -66,6 +66,8 @@ func goodiecatSelfID() string {
 }
 
 func (a *application) registerGoodiecatRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /connect", a.handleGoodiecatConnect)
+	mux.HandleFunc("GET /api/goodiecat/hello", a.handleGoodiecatHello)
 	mux.HandleFunc("GET /api/goodiecat/host", a.handleGoodiecatHost)
 	mux.HandleFunc("GET /api/goodiecat/containers", a.handleGoodiecatContainers)
 	mux.HandleFunc("GET /api/goodiecat/containers/stats", a.handleGoodiecatContainerStats)

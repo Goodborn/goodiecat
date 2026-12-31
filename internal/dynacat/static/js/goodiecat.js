@@ -5,16 +5,25 @@
 // point at the LAN IP; open it over Tailscale and they point at the Tailscale
 // address, with the same config. Only done when the page was opened on a
 // host:port, since behind a reverse proxy the services' ports aren't reachable.
+//
+// In the services list this works without that setting too: a container's link
+// to a home address on a port this computer publishes is this computer, even
+// when the router has given it a new address since the link was written.
+let ownPorts = new Set();
+const homeAddress = /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
+
 function followPageHost(root) {
     const own = (pageData.serverAddresses || []).map(a => a.toLowerCase());
     const here = location.hostname.toLowerCase();
-    if (own.length === 0 || !location.port || own.includes(here)) return;
+    if (!location.port) return;
 
     const links = root.matches?.("a[href]") ? [root] : root.querySelectorAll?.("a[href]") || [];
     for (const link of links) {
         let url;
         try { url = new URL(link.href); } catch { continue; }
-        if (!own.includes(url.hostname.toLowerCase())) continue;
+        const host = url.hostname.toLowerCase();
+        if (host === here) continue;
+        if (!own.includes(host) && !(homeAddress.test(host) && ownPorts.has(Number(url.port)) && link.closest(".widget-type-docker-containers"))) continue;
         url.hostname = location.hostname;
         if (link.href !== url.href) link.href = url.href;
     }
@@ -70,7 +79,11 @@ async function refreshRemovedPorts() {
     try {
         const res = await fetch(`${pageData.baseURL}/api/goodiecat/removed-ports`, { credentials: "same-origin" });
         const json = await res.json();
-        if (json.ok) removedPorts = new Set(json.ports);
+        if (json.ok) {
+            removedPorts = new Set(json.ports);
+            ownPorts = new Set(json.own || []);
+            followPageHost(document.body);
+        }
     } catch {}
     hideRemovedLinks();
 }

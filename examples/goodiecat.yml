@@ -98,7 +98,7 @@ pages:
             #   jellyfin:                     # the container's name
             #     name: Jellyfin
             #     description: Movies and shows
-            #     url: http://192.168.1.10:8096
+            #     url: http://localhost:8096
             #     icon: sh:jellyfin
 
       - size: small
